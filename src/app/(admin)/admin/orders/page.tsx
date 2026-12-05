@@ -38,6 +38,8 @@ type OrderItem = {
   unitPrice: number;
   total?: number;
   productSnapshot?: {
+    designNumber?: number | null;
+    designImageUrl?: string | null;
     nameEn?: string;
     nameAr?: string;
     color?: string | null;
@@ -834,14 +836,14 @@ function OrdersView() {
               <div className="space-y-2">
                 {selected.items.map((item, i) => {
                   const name = item.product?.nameEn || item.productSnapshot?.nameEn || "Product";
-                  const img = item.product ? productImageUrl(item.product.images) : undefined;
-                  // Prefer the live variant; fall back to the order-time snapshot
-                  // (e.g. the variant was later edited or removed from the product).
-                  const variantLabel = formatVariantLabel({
-                    color: item.variant?.color ?? item.productSnapshot?.color,
-                    colorParts: item.variant?.colorParts ?? item.productSnapshot?.colorParts,
-                    size: item.variant?.size ?? item.productSnapshot?.size,
-                  });
+                  const img = item.productSnapshot?.designImageUrl || (item.product ? productImageUrl(item.product.images) : undefined);
+                  const variantLabel = item.productSnapshot?.designNumber != null
+                    ? formatVariantLabel(item.productSnapshot)
+                    : formatVariantLabel({
+                        color: item.variant?.color ?? item.productSnapshot?.color,
+                        colorParts: item.variant?.colorParts ?? item.productSnapshot?.colorParts,
+                        size: item.variant?.size ?? item.productSnapshot?.size,
+                      });
                   return (
                     <div key={item.id || i} className="flex items-center gap-3 bg-slate-50 rounded-xl px-3 py-2">
                       <div className="w-11 h-11 rounded-lg bg-white border border-slate-200 overflow-hidden flex-shrink-0 flex items-center justify-center">

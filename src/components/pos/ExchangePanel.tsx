@@ -1,4 +1,5 @@
 "use client";
+import { designOrColor } from "@/lib/utils";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { LuArrowRightLeft, LuLoaderCircle, LuMinus, LuPlus, LuScanBarcode, LuTrash2 } from "react-icons/lu";
 import { omr } from "@/components/pos/PosUi";
@@ -12,6 +13,7 @@ type LookupLine = {
   productId: string;
   variantId: string | null;
   nameEn: string;
+  designNumber?: number | null;
   color: string | null;
   size: string | null;
   unitPrice: number;
@@ -42,7 +44,7 @@ type Quote = {
 };
 
 const keyOf = (l: { variantId: string | null; productId: string }) => l.variantId || l.productId;
-const label = (l: { color: string | null; size: string | null }) => [l.color, l.size].filter(Boolean).join(" / ") || "Standard";
+const label = (l: { designNumber?: number | null; color: string | null; size: string | null }) => [designOrColor(l), l.size].filter(Boolean).join(" / ") || "Standard";
 const METHODS = [
   ["CASH", "Cash"],
   ["CARD", "Card"],

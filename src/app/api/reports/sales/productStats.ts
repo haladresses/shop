@@ -1,3 +1,4 @@
+import { designOrColor } from "@/lib/utils";
 import { Prisma } from "@prisma/client";
 import prisma from "@/lib/db";
 import { round3 } from "@/lib/finance";
@@ -136,7 +137,7 @@ export async function productStats(
       select: { id: true, nameEn: true, nameAr: true, sku: true, categoryId: true, category: { select: { nameEn: true } } },
     }),
     variantIds.length
-      ? prisma.productVariant.findMany({ where: { id: { in: variantIds } }, select: { id: true, color: true, size: true, sku: true } })
+      ? prisma.productVariant.findMany({ where: { id: { in: variantIds } }, select: { id: true, designNumber: true, color: true, size: true, sku: true } })
       : Promise.resolve([]),
     prisma.$queryRaw<{ productId: string; variantId: string; qty: number }[]>`
       SELECT v."productId" AS "productId", v.id AS "variantId", COALESCE(i.quantity, 0)::int AS qty
@@ -171,7 +172,7 @@ export async function productStats(
     const variantLabel = perVariant
       ? k.variantId
         ? v
-          ? [v.color, v.size].filter(Boolean).join(" / ") || "Standard"
+          ? [designOrColor(v), v.size].filter(Boolean).join(" / ") || "Standard"
           : "Option removed"
         : "Standard"
       : "";

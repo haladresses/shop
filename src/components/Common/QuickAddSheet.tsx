@@ -9,6 +9,7 @@ import { addItemToCart } from "@/redux/features/cart-slice";
 import { useLanguage } from "@/app/context/LanguageContext";
 import { flyToCart } from "@/lib/cartFx";
 import { Product, ProductOption } from "@/types/product";
+import DesignNumberPicker from "./DesignNumberPicker";
 import { compareSizes } from "@/lib/storefront";
 
 
@@ -23,11 +24,13 @@ export default function QuickAddSheet({ item, onClose }: { item: Product; onClos
   const { isArabic } = useLanguage();
   const options = useMemo(() => item.options ?? [], [item.options]);
   const colors = useMemo(() => Array.from(new Set(options.map((o) => o.color).filter((c): c is string => !!c))), [options]);
-  const firstInStock = options.find((o) => o.stock > 0);
+  const sortedOptions = useMemo(() => [...options].sort((a, b) => (a.designNumber ?? 0) - (b.designNumber ?? 0)), [options]);
+  const firstInStock = sortedOptions.find((o) => o.stock > 0);
+  const [design, setDesign] = useState(firstInStock?.designNumber ?? sortedOptions[0]?.designNumber);
   const [color, setColor] = useState<string | null>(firstInStock?.color ?? colors[0] ?? null);
   const sizesForColor = useMemo(
-    () => options.filter((o) => (colors.length ? o.color === color : true)).filter((o) => o.size).sort((a, b) => compareSizes(a.size!, b.size!)),
-    [options, colors.length, color],
+    () => design != null ? [] : options.filter((o) => (colors.length ? o.color === color : true)).filter((o) => o.size).sort((a, b) => compareSizes(a.size!, b.size!)),
+    [design, options, colors.length, color],
   );
   const [size, setSize] = useState<string | null>(null);
   const [qty, setQty] = useState(1);
@@ -57,13 +60,13 @@ export default function QuickAddSheet({ item, onClose }: { item: Product; onClos
   };
 
   const selected: ProductOption | undefined = options.find(
-    (o) => (colors.length ? o.color === color : true) && (sizesForColor.length ? o.size === size : true),
+    (o) => design != null ? o.designNumber === design : (colors.length ? o.color === color : true) && (sizesForColor.length ? o.size === size : true),
   );
   const stock = selected?.stock ?? 0;
   const unitPrice = item.discountedPrice + (selected?.priceAdjustment ?? 0);
   const listPrice = item.price + (selected?.priceAdjustment ?? 0);
   const currency = isArabic ? "ر.ع." : "OMR";
-  const image = item.imgs?.previews?.[0];
+  const image = selected?.designImageUrl || item.imgs?.previews?.[0];
 
   const add = (e: React.MouseEvent<HTMLButtonElement>) => {
     if (!selected || stock <= 0) return;
@@ -74,6 +77,8 @@ export default function QuickAddSheet({ item, onClose }: { item: Product; onClos
         price: listPrice,
         discountedPrice: unitPrice,
         variantId: selected.variantId,
+        designNumber: selected.designNumber ?? undefined,
+        ...(selected.designImageUrl && { imgs: { previews: [selected.designImageUrl], thumbnails: [selected.designImageUrl] } }),
         color: selected.color || undefined,
         colorHex: selected.colorHex || undefined,
         size: selected.size || undefined,
@@ -116,6 +121,10 @@ export default function QuickAddSheet({ item, onClose }: { item: Product; onClos
         </div>
 
         <div className="px-5 space-y-5">
+          {design != null && <DesignNumberPicker options={options} selected={design} onSelect={(number) => {
+            setDesign(number);
+            setQty(1);
+          }} />}
           {colors.length > 0 && (
             <div>
               <p className="text-sm font-medium text-dark mb-2">

@@ -79,6 +79,41 @@ export async function assignProductBarcodes(
   return out;
 }
 
+export class DesignBarcodeConflict extends Error {
+  constructor() {
+    super("A design barcode must be different from a product barcode.");
+  }
+}
+
+/** Product and variant codes have separate unique indexes, but share a scanner. */
+export async function checkDesignBarcodes(
+  tx: Prisma.TransactionClient,
+  productBarcode: string | null | undefined,
+  variants: { designNumber?: number; barcode?: string }[] | undefined,
+) {
+  if (productBarcode && await tx.productVariant.findFirst({
+    where: { barcode: productBarcode, designNumber: { not: null } }, select: { id: true },
+  })) throw new DesignBarcodeConflict();
+  const codes = (variants ?? []).flatMap((v) => v.designNumber != null && v.barcode ? [v.barcode] : []);
+  if (codes.length && await tx.product.findFirst({
+    where: { barcode: { in: codes } }, select: { id: true },
+  })) throw new DesignBarcodeConflict();
+}
+
+/** Assign distinct scan codes after saving, so manually entered codes are already reserved. */
+export async function assignDesignBarcodes(tx: Prisma.TransactionClient, productId: string) {
+  const missing = await tx.productVariant.findMany({
+    where: { productId, designNumber: { not: null }, barcode: null },
+    select: { id: true },
+    orderBy: { designNumber: "asc" },
+  });
+  if (!missing.length) return;
+  const codes = await allocateBarcodes(tx, missing.length);
+  for (const [index, variant] of missing.entries()) {
+    await tx.productVariant.update({ where: { id: variant.id }, data: { barcode: codes[index] } });
+  }
+}
+
 /** The code to print/scan for an item: its own size/colour code, else the product's. */
 export function effectiveBarcode(variant: { barcode?: string | null } | null | undefined, product: { barcode?: string | null }): string | null {
   return variant?.barcode || product.barcode || null;

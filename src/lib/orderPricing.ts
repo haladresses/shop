@@ -1,3 +1,4 @@
+import { designOrColor } from "@/lib/utils";
 import { Prisma, type WaselleeBranch } from "@prisma/client";
 import prisma from "@/lib/db";
 import { getDefaultTaxRate, getTaxSettings, resolveProductTaxRates } from "@/lib/tax";
@@ -110,7 +111,7 @@ export async function priceCart(
     // otherwise stock can't be reduced and the order wouldn't say what was sold.
     const activeOptions = product.variants.filter((v) => v.isActive);
     if (!item.variantId && activeOptions.length > 0) {
-      throw new PricingError(`Please choose the size / colour for ${product.nameEn}`);
+      throw new PricingError(`Please choose an option for ${product.nameEn}`);
     }
     let variant: Prepared["variant"] = null;
     if (item.variantId) {
@@ -118,7 +119,7 @@ export async function priceCart(
       if (!variant) throw new PricingError(`Variant not found for ${product.nameEn}`);
       // Stock is re-checked atomically when the order is written; this is the fast, friendly failure.
       if ((variant.inventory?.quantity ?? 0) < item.quantity) {
-        const label = [variant.color, variant.size].filter(Boolean).join(" / ") || "this option";
+        const label = [designOrColor(variant), variant.size].filter(Boolean).join(" / ") || "this option";
         throw new PricingError(`Not enough stock for ${product.nameEn} (${label}): ${variant.inventory?.quantity ?? 0} left`);
       }
     }
@@ -175,6 +176,8 @@ export async function priceCart(
         price: p.unitPrice,
         sku: p.variant?.sku || p.product.sku || null,
         barcode: p.variant?.barcode || p.product.barcode || null,
+        designNumber: p.variant?.designNumber ?? null,
+        designImageUrl: p.variant?.designImageUrl ?? null,
         color: p.variant?.color || null,
         colorHex: p.variant?.colorHex || null,
         colorParts: (p.variant?.colorParts as Prisma.InputJsonValue) || null,

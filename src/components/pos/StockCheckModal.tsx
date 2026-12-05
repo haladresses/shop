@@ -1,4 +1,5 @@
 "use client";
+import { designOrColor } from "@/lib/utils";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { LuLoaderCircle, LuMapPin, LuPackageOpen, LuScanBarcode, LuShoppingBag } from "react-icons/lu";
 import { PosModal } from "@/components/pos/PosUi";
@@ -13,6 +14,7 @@ export type StockLine = {
   variantId: string | null;
   nameEn: string;
   nameAr: string;
+  designNumber?: number | null;
   color: string | null;
   colorParts: { part: string; color: string }[] | null;
   size: string | null;
@@ -148,13 +150,13 @@ function ProductStock({ lines, inCart, onAdd }: { lines: StockLine[]; inCart: (k
   const tracked = lines.some((l) => l.stock !== null);
   const total = lines.reduce((n, l) => n + Math.max(0, l.stock ?? 0), 0);
   const inSale = lines.reduce((n, l) => n + inCart(keyOf(l)), 0);
-  const colours = Array.from(new Set(lines.map((l) => l.color || "")));
+  const colours = Array.from(new Set(lines.map((l) => designOrColor(l))));
   const sizes = Array.from(new Set(lines.map((l) => l.size || ""))).sort(bySize);
   const prices = lines.map((l) => l.unitPrice);
   const min = Math.min(...prices);
   const max = Math.max(...prices);
   const locations = Array.from(new Set(lines.map((l) => l.location).filter(Boolean))) as string[];
-  const cell = (colour: string, size: string) => lines.find((l) => (l.color || "") === colour && (l.size || "") === size);
+  const cell = (colour: string, size: string) => lines.find((l) => designOrColor(l) === colour && (l.size || "") === size);
 
   return (
     <div className="rounded-2xl border border-slate-200 p-4">
@@ -188,7 +190,7 @@ function ProductStock({ lines, inCart, onAdd }: { lines: StockLine[]; inCart: (k
           <table className="w-full border-separate" style={{ borderSpacing: "4px" }}>
             <thead>
               <tr>
-                <th className="text-left text-[11px] font-medium text-slate-400 pr-2">Colour \ Size</th>
+                <th className="text-left text-[11px] font-medium text-slate-400 pr-2">{lines[0]?.designNumber != null ? "Design / Size" : "Colour / Size"}</th>
                 {sizes.map((s) => (
                   <th key={s} className="text-center text-xs font-semibold text-slate-600 min-w-[56px]">{s || "One size"}</th>
                 ))}
@@ -197,7 +199,7 @@ function ProductStock({ lines, inCart, onAdd }: { lines: StockLine[]; inCart: (k
             </thead>
             <tbody>
               {colours.map((c) => {
-                const rowTotal = lines.filter((l) => (l.color || "") === c).reduce((n, l) => n + Math.max(0, l.stock ?? 0), 0);
+                const rowTotal = lines.filter((l) => designOrColor(l) === c).reduce((n, l) => n + Math.max(0, l.stock ?? 0), 0);
                 return (
                   <tr key={c || "none"}>
                     <td className="text-sm font-medium text-slate-700 pr-2 whitespace-nowrap">{c || "Standard"}</td>

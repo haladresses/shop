@@ -6,7 +6,7 @@ import { ok, error, unauthorized, forbidden, serverError } from "@/lib/api/respo
 import { slugify } from "@/lib/utils";
 import { cleanCustomSpecs, productSchema } from "@/lib/validations/product";
 import { Prisma } from "@prisma/client";
-import { assignProductBarcodes } from "@/lib/barcodes";
+import { assignDesignBarcodes, assignProductBarcodes, checkDesignBarcodes, DesignBarcodeConflict } from "@/lib/barcodes";
 
 export async function GET(req: NextRequest) {
   try {
@@ -94,6 +94,8 @@ export async function GET(req: NextRequest) {
           id: true,
           color: true,
           colorHex: true,
+          designNumber: true,
+          designImageUrl: true,
           size: true,
           priceAdjustment: true,
           inventory: { select: { quantity: true } },
@@ -216,57 +218,60 @@ export async function POST(req: NextRequest) {
     const existing = await prisma.product.findUnique({ where: { slug } });
     if (existing) slug = `${slug}-${Date.now()}`;
 
-    const product = await prisma.product.create({
-      data: {
-        ...productData,
-        barcode: productData.barcode || null,
-        taxRateId: canSetTax ? taxRateId ?? null : null,
-        slug,
-        attributes: attributes && Object.keys(attributes).length
-          ? (attributes as Prisma.InputJsonValue)
-          : Prisma.JsonNull,
-        customSpecs: extraSpecs.length ? (extraSpecs as Prisma.InputJsonValue) : Prisma.JsonNull,
-        sellerId: canAssignSeller ? (body.sellerId || null) : user.id,
-        images: {
-          create: images.map((img, i) => ({
-            url: img.url,
-            isPrimary: img.isPrimary || i === 0,
-            sortOrder: img.sortOrder ?? i,
-            color: img.color || null,
-          })),
+    const product = await prisma.$transaction(async (tx) => {
+      const created = await tx.product.create({
+        data: {
+          ...productData,
+          barcode: productData.barcode || null,
+          taxRateId: canSetTax ? taxRateId ?? null : null,
+          slug,
+          attributes: attributes && Object.keys(attributes).length
+            ? (attributes as Prisma.InputJsonValue)
+            : Prisma.JsonNull,
+          customSpecs: extraSpecs.length ? (extraSpecs as Prisma.InputJsonValue) : Prisma.JsonNull,
+          sellerId: canAssignSeller ? (body.sellerId || null) : user.id,
+          images: {
+            create: images.map((img, i) => ({
+              url: img.url,
+              isPrimary: img.isPrimary || i === 0,
+              sortOrder: img.sortOrder ?? i,
+              color: img.color || null,
+            })),
+          },
+          variants: {
+            create: variants.map((v) => ({
+              designNumber: v.designNumber,
+              designImageUrl: v.designImageUrl,
+              color: v.color,
+              colorHex: v.colorHex,
+              colorParts: v.colorParts && v.colorParts.length
+                ? (v.colorParts as Prisma.InputJsonValue)
+                : Prisma.JsonNull,
+              size: v.size,
+              sku: v.sku,
+              barcode: v.barcode || null,
+              priceAdjustment: v.priceAdjustment,
+              isActive: v.isActive,
+              inventory: {
+                create: { quantity: v.stock, lowStockAlert: 5 },
+              },
+            })),
+          },
         },
-        variants: {
-          create: variants.map((v) => ({
-            color: v.color,
-            colorHex: v.colorHex,
-            colorParts: v.colorParts && v.colorParts.length
-              ? (v.colorParts as Prisma.InputJsonValue)
-              : Prisma.JsonNull,
-            size: v.size,
-            sku: v.sku,
-            barcode: v.barcode || null,
-            priceAdjustment: v.priceAdjustment,
-            isActive: v.isActive,
-            inventory: {
-              create: { quantity: v.stock, lowStockAlert: 5 },
-            },
-          })),
-        },
-      },
-      include: {
-        variants: { include: { inventory: true } },
-        images: true,
-      },
-    });
-
-    // Every product has its own barcode: one is created when none was entered.
-    if (!product.barcode) {
-      const [assigned] = await prisma.$transaction((tx) => assignProductBarcodes(tx, [product.id]));
-      if (assigned) product.barcode = assigned.barcode;
-    }
+        select: { id: true, barcode: true },
+      });
+      await checkDesignBarcodes(tx, created.barcode, variants);
+      if (!created.barcode) await assignProductBarcodes(tx, [created.id]);
+      if (variants.some((v) => v.designNumber != null)) await assignDesignBarcodes(tx, created.id);
+      return tx.product.findUniqueOrThrow({
+        where: { id: created.id },
+        include: { variants: { include: { inventory: true } }, images: true },
+      });
+    }, { timeout: 30000 });
 
     return ok(product, 201);
   } catch (e) {
+    if (e instanceof DesignBarcodeConflict) return error(e.message);
     return serverError(e);
   }
 }

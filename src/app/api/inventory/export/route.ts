@@ -1,3 +1,4 @@
+import { designOrColor } from "@/lib/utils";
 import { NextRequest, NextResponse } from "next/server";
 import prisma from "@/lib/db";
 import { getAuthFromRequest, userHasPermission } from "@/lib/auth";
@@ -46,7 +47,7 @@ export async function GET(req: NextRequest) {
         const onHand = Math.max(0, i.quantity);
         lines.push(
           [
-            p.nameEn, p.nameAr, p.category.nameEn, [i.variant.color, i.variant.size].filter(Boolean).join(" / "),
+            p.nameEn, p.nameAr, p.category.nameEn, [designOrColor(i.variant), i.variant.size].filter(Boolean).join(" / "),
             i.variant.sku, i.variant.barcode, i.location, i.quantity, i.reservedQuantity, i.quantity - i.reservedQuantity,
             i.lowStockAlert, cost?.toFixed(3) ?? "", price.toFixed(3), cost == null ? "" : (onHand * cost).toFixed(3), (onHand * price).toFixed(3),
           ].map(csvCell).join(","),

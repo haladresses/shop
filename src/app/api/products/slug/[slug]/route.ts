@@ -17,7 +17,7 @@ export async function GET(
         images: { orderBy: { sortOrder: "asc" } },
         variants: {
           include: { inventory: true },
-          orderBy: { color: "asc" },
+          orderBy: [{ designNumber: "asc" }, { color: "asc" }],
         },
         reviews: {
           where: { isApproved: true },

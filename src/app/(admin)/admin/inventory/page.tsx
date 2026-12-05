@@ -1,4 +1,5 @@
 "use client";
+import { designOrColor } from "@/lib/utils";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   LuArrowDownLeft,
@@ -29,7 +30,7 @@ type InventoryItem = {
   location?: string | null;
   updatedAt: string;
   variant: {
-    color?: string | null;
+    designNumber?: number | null; color?: string | null;
     size?: string | null;
     sku?: string | null;
     barcode?: string | null;
@@ -92,7 +93,7 @@ const TX_LABEL: Record<string, string> = {
 };
 const INBOUND = ["PURCHASE", "RETURN"];
 const num = (n: number) => n.toLocaleString("en-US", { minimumFractionDigits: 3, maximumFractionDigits: 3 });
-const variantLabel = (v: InventoryItem["variant"]) => [v.color, v.size].filter(Boolean).join(" / ") || "Default";
+const variantLabel = (v: InventoryItem["variant"]) => [designOrColor(v), v.size].filter(Boolean).join(" / ") || "Default";
 const unitPrice = (v: InventoryItem["variant"]) => Number(v.product.salePrice ?? v.product.basePrice) + Number(v.priceAdjustment);
 const signedQty = (t: Tx) => (t.type === "ADJUSTMENT" ? t.quantity : INBOUND.includes(t.type) ? Math.abs(t.quantity) : -Math.abs(t.quantity));
 

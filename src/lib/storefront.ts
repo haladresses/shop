@@ -19,6 +19,8 @@ export type ApiProductColorPart = {
 };
 
 export type ApiProductVariant = {
+  designNumber?: number | null;
+  designImageUrl?: string | null;
   id: string;
   color?: string | null;
   colorHex?: string | null;
@@ -83,6 +85,8 @@ export function mapApiProduct(
     .filter((v) => v.isActive !== false)
     .map((v) => ({
       variantId: v.id,
+      designNumber: v.designNumber ?? null,
+      designImageUrl: v.designImageUrl ?? null,
       color: v.color ?? null,
       colorHex: v.colorHex ?? null,
       size: v.size ?? null,

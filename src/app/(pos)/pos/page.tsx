@@ -37,7 +37,7 @@ import {
   LuWallet,
   LuX,
 } from "react-icons/lu";
-import { formatVariantLabel } from "@/lib/utils";
+import { formatVariantLabel, designOrColor } from "@/lib/utils";
 import { PadKey, PosModal, Receipt, ReceiptData, StoreInfo, beep, methodLabel, omr } from "@/components/pos/PosUi";
 import LockScreen, { type LockUser } from "@/components/pos/LockScreen";
 import PrintArea from "@/components/print/PrintArea";
@@ -63,6 +63,7 @@ type PosLine = {
   variantId: string | null;
   nameEn: string;
   nameAr: string;
+  designNumber?: number | null;
   color: string | null;
   colorParts: { part: string; color: string }[] | null;
   size: string | null;
@@ -125,6 +126,7 @@ type SaleItem = {
   variantId: string | null;
   nameEn: string;
   nameAr: string;
+  designNumber?: number | null;
   color: string | null;
   size: string | null;
   quantity: number;
@@ -1263,7 +1265,7 @@ export default function PosPage() {
                   // Everything available is already in this sale.
                   const allInCart = !outOfStock && stock !== null && inCart >= stock;
                   const blocked = outOfStock || allInCart;
-                  const colors = Array.from(new Set(g.map((l) => l.color).filter(Boolean)));
+                  const colors = Array.from(new Set(g.map((l) => designOrColor(l)).filter(Boolean)));
                   const sizes = Array.from(new Set(g.map((l) => l.size).filter(Boolean))) as string[];
                   // Low-stock level from inventory (the strictest of the options), 3 if unset.
                   const lowAt = Math.min(...g.map((l) => l.lowStockAlert ?? 3));
@@ -1302,7 +1304,7 @@ export default function PosPage() {
                       <div className="px-2.5 py-2">
                         <p className={`text-[12px] font-medium truncate leading-tight ${blocked ? "text-slate-400" : "text-slate-800"}`}>{r.nameEn}</p>
                         <p className="text-[11px] text-slate-400 truncate leading-tight min-h-[14px]">
-                          {g.length === 1 ? formatVariantLabel(r) : [colors.length > 1 ? `${colors.length} colours` : colors[0], sizes.length > 1 ? `${sizes[0]}–${sizes[sizes.length - 1]}` : sizes[0]].filter(Boolean).join(" · ")}
+                          {g.length === 1 ? formatVariantLabel(r) : [colors.length > 1 ? `${colors.length} ${r.designNumber != null ? "designs" : "colours"}` : colors[0], sizes.length > 1 ? `${sizes[0]}–${sizes[sizes.length - 1]}` : sizes[0]].filter(Boolean).join(" · ")}
                         </p>
                         {stock !== null && sizeStock.length > 1 && (
                           <div className="mt-1 flex flex-wrap gap-0.5">
@@ -1565,7 +1567,7 @@ function ScannedCard({
         <p className="text-[11px] font-medium uppercase tracking-wider text-rose-600 flex items-center gap-1"><LuScanBarcode size={13} /> Scanned · <span className="font-mono normal-case tracking-normal">{code}</span></p>
         <p className="font-semibold text-slate-800 truncate">{p.nameEn}</p>
         <p className="text-sm text-slate-500 truncate">
-          {single ? formatVariantLabel(p) || "Standard" : `${lines.length} sizes / colours`}
+          {single ? formatVariantLabel(p) || "Standard" : `${lines.length} ${p.designNumber != null ? "designs" : "sizes / colours"}`}
           {" · "}
           <span className="font-semibold text-slate-800">{min === max ? omr(min) : `${min.toFixed(3)} – ${omr(max)}`}</span>
         </p>
@@ -2142,22 +2144,23 @@ function OptionPicker({
   onAdd: (line: PosLine, qty: number) => void;
 }) {
   const p = lines[0];
-  const colors = Array.from(new Set(lines.map((l) => l.color ?? "")));
+  const colors = Array.from(new Set(lines.map((l) => designOrColor(l))));
   const firstAvailable = lines.find((l) => l.stock === null || l.stock - inCart(lineKey(l)) > 0) ?? lines[0];
-  const [color, setColor] = useState(firstAvailable.color ?? "");
-  const forColor = lines.filter((l) => (l.color ?? "") === color).sort((a, b) => bySize(a.size ?? "", b.size ?? ""));
+  const [color, setColor] = useState(designOrColor(firstAvailable));
+  const forColor = lines.filter((l) => designOrColor(l) === color).sort((a, b) => bySize(a.size ?? "", b.size ?? ""));
   const [selected, setSelected] = useState<PosLine | null>(forColor.length === 1 ? forColor[0] : firstAvailable);
   const [qty, setQty] = useState(1);
   const left = (l: PosLine) => (l.stock === null ? Infinity : l.stock - inCart(lineKey(l)));
-  const sel = selected && (selected.color ?? "") === color ? selected : null;
+  const sel = selected && designOrColor(selected) === color ? selected : null;
   const maxQty = sel ? Math.min(99, left(sel)) : 0;
+  const imageUrl = sel?.imageUrl || p.imageUrl;
 
   return (
     <PosModal open onClose={onClose} title={p.nameEn} size="md">
       <div className="flex gap-4 mb-5">
         <div className="w-20 h-24 rounded-xl bg-slate-100 overflow-hidden shrink-0">
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          {p.imageUrl && <img src={p.imageUrl} alt="" className="w-full h-full object-cover" />}
+          {imageUrl && <img src={imageUrl} alt="" className="w-full h-full object-cover" />}
         </div>
         <div>
           <p className="text-2xl font-bold text-slate-900">{omr(sel?.unitPrice ?? p.unitPrice)}</p>
@@ -2168,14 +2171,14 @@ function OptionPicker({
 
       {colors.length > 1 || colors[0] ? (
         <div className="mb-5">
-          <p className="text-sm font-medium text-slate-700 mb-2">Colour</p>
+          <p className="text-sm font-medium text-slate-700 mb-2">{p.designNumber != null ? "Design Number" : "Colour"}</p>
           <div className="flex flex-wrap gap-2">
             {colors.map((c) => {
-              const any = lines.some((l) => (l.color ?? "") === c && left(l) > 0);
+              const any = lines.some((l) => designOrColor(l) === c && left(l) > 0);
               return (
                 <button
                   key={c || "none"}
-                  onClick={() => { setColor(c); setSelected(lines.filter((l) => (l.color ?? "") === c).find((l) => left(l) > 0) ?? null); setQty(1); }}
+                  onClick={() => { setColor(c); setSelected(lines.filter((l) => designOrColor(l) === c).find((l) => left(l) > 0) ?? null); setQty(1); }}
                   disabled={!any}
                   className={`px-4 py-2.5 rounded-xl text-sm font-medium ${
                     !any ? "bg-slate-50 text-slate-300 line-through cursor-not-allowed" : color === c ? "bg-rose-50 text-rose-700 ring-1 ring-rose-300" : "bg-slate-100 text-slate-700 hover:bg-slate-200"

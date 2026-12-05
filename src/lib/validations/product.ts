@@ -10,6 +10,8 @@ export const productVariantSchema = z.object({
   // Existing variant id when editing — the variant is updated in place so its
   // stock ledger, order lines and purchase-order lines stay attached to it.
   id: z.string().min(1).optional(),
+  designNumber: z.number().int().positive().max(2147483647).optional(),
+  designImageUrl: z.string().min(1).optional(),
   color: z.string().optional(),
   colorHex: z.string().optional(),
   // Per-region breakdown for a variant that is itself multi-color, e.g.
@@ -74,7 +76,25 @@ const productFields = {
   isBestSeller: z.boolean(),
   attributes: z.record(z.string(), z.any()),
   customSpecs: z.array(productCustomSpecSchema).max(50, "Too many extra specifications"),
-  variants: z.array(productVariantSchema),
+  variants: z.array(productVariantSchema).superRefine((variants, ctx) => {
+    if (!variants.some((v) => v.designNumber !== undefined || v.designImageUrl)) return;
+    const numbers = new Set<number>();
+    for (const v of variants) {
+      if (v.designNumber === undefined || v.color || v.colorHex || v.colorParts?.length) {
+        ctx.addIssue({ code: "custom", message: "Choose either design numbers or color variants for this product." });
+        return;
+      }
+      if (numbers.has(v.designNumber)) {
+        ctx.addIssue({ code: "custom", message: "Each design number must be unique within this product." });
+        return;
+      }
+      if (!v.designImageUrl) {
+        ctx.addIssue({ code: "custom", message: `Choose a product image for design ${v.designNumber}.` });
+        return;
+      }
+      numbers.add(v.designNumber);
+    }
+  }),
   images: z.array(productImageSchema),
 };
 

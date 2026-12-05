@@ -1,3 +1,4 @@
+import { designOrColor } from "@/lib/utils";
 import { Prisma, type PurchaseOrderStatus } from "@prisma/client";
 import prisma from "@/lib/db";
 import { calculatePurchase } from "@/lib/purchaseCalc";
@@ -312,8 +313,8 @@ export const SUPPLIER_STATEMENT_ORDER: Record<"OPENING" | "PURCHASE" | "RETURN" 
   PAYMENT: 4,
 };
 
-const variantLabelOf = (v: { color: string | null; size: string | null } | null | undefined) =>
-  v ? [v.color, v.size].filter(Boolean).join(" / ") || null : null;
+const variantLabelOf = (v: { designNumber?: number | null; color: string | null; size: string | null } | null | undefined) =>
+  v ? [designOrColor(v), v.size].filter(Boolean).join(" / ") || null : null;
 
 type ItemInput = {
   id?: string;
@@ -348,7 +349,7 @@ export async function buildPurchaseItems(tx: Prisma.TransactionClient, items: It
           nameAr: true,
           sku: true,
           barcode: true,
-          variants: { select: { id: true, color: true, size: true, sku: true, barcode: true, isActive: true } },
+          variants: { select: { id: true, designNumber: true, color: true, size: true, sku: true, barcode: true, isActive: true } },
         },
       })
     : [];
@@ -600,6 +601,7 @@ export async function createSupplierReturn(
           where: { id: { in: Array.from(merged.keys()) } },
           select: {
             id: true,
+            designNumber: true,
             color: true,
             size: true,
             sku: true,
@@ -634,7 +636,7 @@ export async function createSupplierReturn(
         variantId,
         nameEn: v.product.nameEn,
         nameAr: v.product.nameAr,
-        variantLabel: [v.color, v.size].filter(Boolean).join(" / ") || null,
+        variantLabel: [designOrColor(v), v.size].filter(Boolean).join(" / ") || null,
         sku: v.sku || v.product.sku,
         barcode: v.barcode || v.product.barcode,
         quantity: l.quantity,

@@ -15,6 +15,7 @@ type Order = {
   items: Array<{
     quantity: number;
     product: { nameEn: string };
+    productSnapshot?: { designNumber?: number | null; color?: string | null; size?: string | null; colorParts?: ColorPart[] | null };
     variant?: { color?: string | null; colorParts?: ColorPart[] | null; size?: string | null } | null;
   }>;
 };
@@ -80,7 +81,7 @@ export default function SellerOrdersPage() {
                     <td className="px-4 py-3 font-mono font-medium text-slate-800">{o.orderNumber}</td>
                     <td className="px-4 py-3 text-slate-600">
                       {o.items.map((i) => {
-                        const variant = formatVariantLabel(i.variant || {});
+                        const variant = formatVariantLabel(i.productSnapshot?.designNumber != null ? i.productSnapshot : i.variant || i.productSnapshot || {});
                         return `${i.product.nameEn}${variant ? ` (${variant})` : ""} ×${i.quantity}`;
                       }).join(", ")}
                     </td>

@@ -8,7 +8,7 @@ import { withEffectiveCategoryAttributes } from "@/lib/categorySpecs";
 import { applyMovement } from "@/lib/inventory";
 import { resolveProductTaxRates } from "@/lib/tax";
 import { Prisma } from "@prisma/client";
-import { assignProductBarcodes } from "@/lib/barcodes";
+import { assignDesignBarcodes, assignProductBarcodes, checkDesignBarcodes, DesignBarcodeConflict } from "@/lib/barcodes";
 
 export async function GET(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
@@ -20,7 +20,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
         images: { orderBy: { sortOrder: "asc" } },
         variants: {
           include: { inventory: true },
-          orderBy: { color: "asc" },
+          orderBy: [{ designNumber: "asc" }, { color: "asc" }],
         },
         reviews: {
           where: { isApproved: true },
@@ -129,10 +129,15 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
             taxRate: { select: { id: true, code: true, nameEn: true, nameAr: true, rate: true, type: true } },
           },
         });
+        await checkDesignBarcodes(tx, scalar.barcode, variants);
         // Every product has its own barcode: clearing it (or never setting one) gets a new code.
         if (!saved.barcode) {
           const [assigned] = await assignProductBarcodes(tx, [id]);
           if (assigned) saved.barcode = assigned.barcode;
+        }
+        if (variants?.some((v) => v.designNumber != null && !v.barcode)) {
+          await assignDesignBarcodes(tx, id);
+          saved.variants = await tx.productVariant.findMany({ where: { productId: id }, include: { inventory: true } });
         }
         return saved;
       },
@@ -140,6 +145,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
     );
     return ok(updated);
   } catch (e) {
+    if (e instanceof DesignBarcodeConflict) return error(e.message);
     if (e instanceof Error && /Not enough stock/.test(e.message)) {
       return error(`${e.message} Someone may have sold units while this page was open. Reload and try again.`, 409);
     }
@@ -172,6 +178,8 @@ async function reconcileVariants(
   if (removed.length) await tx.productVariant.deleteMany({ where: { id: { in: removed } } });
 
   const fieldsOf = (v: VariantInput) => ({
+    designNumber: v.designNumber ?? null,
+    designImageUrl: v.designImageUrl ?? null,
     color: v.color || null,
     colorHex: v.colorHex || null,
     colorParts: v.colorParts && v.colorParts.length ? (v.colorParts as Prisma.InputJsonValue) : Prisma.JsonNull,
@@ -184,12 +192,18 @@ async function reconcileVariants(
 
   // Codes swapped between two variants would collide mid-update: clear the
   // changing ones first, then write the final values.
-  const changingCodes = variants.filter((v) => {
+  const changingIds = variants.flatMap((v) => {
     const cur = v.id ? byId.get(v.id) : undefined;
-    return cur && ((v.sku || null) !== cur.sku || (v.barcode || null) !== cur.barcode);
+    if (!cur) return [];
+    const changed = (v.sku || null) !== cur.sku || (v.barcode || null) !== cur.barcode
+      || (v.designNumber ?? null) !== cur.designNumber;
+    return changed ? [cur.id] : [];
   });
-  for (const v of changingCodes) {
-    await tx.productVariant.update({ where: { id: v.id! }, data: { sku: null, barcode: null } });
+  if (changingIds.length) {
+    await tx.productVariant.updateMany({
+      where: { id: { in: changingIds } },
+      data: { sku: null, barcode: null, designNumber: null },
+    });
   }
 
   for (const v of variants) {
