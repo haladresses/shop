@@ -13,6 +13,7 @@ type PosLine = {
   variantId: string | null;
   nameEn: string;
   nameAr: string;
+  designNumber?: number | null;
   color: string | null;
   colorParts: unknown;
   size: string | null;
@@ -81,6 +82,7 @@ function toLines(product: ProductWithLines, pricing: Pricing): PosLine[] {
     variantId: v.id,
     nameEn: product.nameEn,
     nameAr: product.nameAr,
+    designNumber: v.designNumber,
     color: v.color,
     colorParts: v.colorParts,
     size: v.size,
@@ -90,7 +92,7 @@ function toLines(product: ProductWithLines, pricing: Pricing): PosLine[] {
     stock: v.inventory?.quantity ?? 0,
     lowStockAlert: v.inventory?.lowStockAlert ?? null,
     location: v.inventory?.location ?? null,
-    imageUrl,
+    imageUrl: v.designImageUrl || imageUrl,
     ...shared,
   }));
 }

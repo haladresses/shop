@@ -1,3 +1,4 @@
+import { designOrColor } from "@/lib/utils";
 import { NextRequest } from "next/server";
 import prisma from "@/lib/db";
 import { ok, serverError } from "@/lib/api/response";
@@ -78,7 +79,7 @@ export async function GET(req: NextRequest) {
           variantId: v.id,
           nameEn: p.nameEn,
           nameAr: p.nameAr,
-          variantLabel: [v.color, v.size].filter(Boolean).join(" / "),
+          variantLabel: [designOrColor(v), v.size].filter(Boolean).join(" / "),
           sku: v.sku || p.sku,
           barcode: p.barcode || v.barcode,
           productBarcode: p.barcode,

@@ -1,5 +1,6 @@
 "use client";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import Image from "next/image";
 import { useRouter } from "next/navigation";
 import {
   LuX, LuImagePlus, LuStar, LuTrash2, LuPlus, LuChevronUp, LuChevronDown,
@@ -42,6 +43,8 @@ export type VariantState = {
   id?: string;
   /** Stock when the form was loaded; only the change is booked to the ledger. */
   stockBase?: string;
+  designNumber: string;
+  designImageUrl: string;
   color: string;
   colorHex: string;
   // Per-region breakdown for a variant that is itself multi-color, e.g. one
@@ -84,6 +87,7 @@ export type ProductFormValue = {
   attributes: ProductAttributes;
   /** Specifications that only this product has. */
   customSpecs: CustomSpec[];
+  numberedDesigns: boolean;
   images: ProductImageState[];
   variants: VariantState[];
 };
@@ -124,7 +128,7 @@ export const emptyProductForm: ProductFormValue = {
   categoryId: "", basePrice: "", salePrice: "", costPrice: "", sku: "", barcode: "", taxRateId: "",
   supplierId: "", department: "",
   isActive: true, isFeatured: false, isNew: true, isBestSeller: false,
-  attributes: {}, customSpecs: [], images: [], variants: [],
+  numberedDesigns: false, attributes: {}, customSpecs: [], images: [], variants: [],
 };
 
 /** Build the JSON payload sent to the products API from a form value. */
@@ -160,14 +164,16 @@ export function buildProductPayload(form: ProductFormValue) {
       url: img.url,
       isPrimary: img.isPrimary,
       sortOrder: i,
-      color: img.color || undefined,
+      color: form.numberedDesigns ? undefined : img.color || undefined,
     })),
     variants: form.variants.map((v) => ({
       id: v.id || undefined,
       stockBase: v.id && v.stockBase !== undefined ? parseInt(v.stockBase) || 0 : undefined,
-      color: v.color || undefined,
-      colorHex: v.colorHex || undefined,
-      colorParts: (v.colorParts || [])
+      designNumber: form.numberedDesigns ? Number(v.designNumber) : undefined,
+      designImageUrl: form.numberedDesigns ? v.designImageUrl || undefined : undefined,
+      color: form.numberedDesigns ? undefined : v.color || undefined,
+      colorHex: form.numberedDesigns ? undefined : v.colorHex || undefined,
+      colorParts: form.numberedDesigns ? [] : (v.colorParts || [])
         .filter((p) => p.part.trim() && p.color.trim())
         .map((p) => ({ part: p.part.trim(), color: p.color.trim(), colorHex: p.colorHex || undefined })),
       size: v.size || undefined,
@@ -207,6 +213,8 @@ export type ApiProductForForm = {
   images: { url: string; isPrimary: boolean; altEn?: string | null; altAr?: string | null; color?: string | null }[];
   variants: {
     id?: string;
+    designNumber?: number | null;
+    designImageUrl?: string | null;
     color: string | null;
     colorHex: string | null;
     colorParts?: ApiColorPart[] | null;
@@ -241,6 +249,7 @@ export function productToFormValue(p: ApiProductForForm): ProductFormValue {
     isBestSeller: p.isBestSeller,
     attributes: p.attributes ?? {},
     customSpecs: normalizeCustomSpecs(p.customSpecs),
+    numberedDesigns: (p.variants ?? []).some((v) => v.designNumber != null),
     images: (p.images ?? []).map((i) => ({
       url: i.url,
       isPrimary: i.isPrimary,
@@ -248,8 +257,10 @@ export function productToFormValue(p: ApiProductForForm): ProductFormValue {
       altAr: i.altAr ?? undefined,
       color: i.color ?? undefined,
     })),
-    variants: (p.variants ?? []).map((v) => ({
+    variants: (p.variants ?? []).map((v, i) => ({
       id: v.id,
+      designNumber: String(v.designNumber ?? i + 1),
+      designImageUrl: v.designImageUrl ?? "",
       stockBase: String(v.inventory?.quantity ?? 0),
       color: v.color ?? "",
       colorHex: v.colorHex ?? "",
@@ -419,7 +430,10 @@ export default function ProductForm({
     setForm((f) => {
       const images = f.images.filter((_, i) => i !== idx);
       if (images.length && !images.some((i) => i.isPrimary)) images[0].isPrimary = true;
-      return { ...f, images };
+      const removedUrl = f.images[idx].url;
+      const variants = images.some((img) => img.url === removedUrl) ? f.variants : f.variants.map((v) =>
+        v.designImageUrl === removedUrl ? { ...v, designImageUrl: "" } : v);
+      return { ...f, images, variants };
     });
 
   const setPrimary = (idx: number) =>
@@ -447,7 +461,11 @@ export default function ProductForm({
   const addVariant = () =>
     set("variants", [
       ...form.variants,
-      { color: "", colorHex: "", colorParts: [], size: "", sku: "", barcode: "", priceAdjustment: "0", stock: "0", isActive: true },
+      {
+        designNumber: String(Math.max(0, ...form.variants.map((v) => Number(v.designNumber) || 0)) + 1),
+        designImageUrl: "", color: "", colorHex: "", colorParts: [], size: "", sku: "",
+        barcode: "", priceAdjustment: "0", stock: "0", isActive: true,
+      },
     ]);
 
   const setVariant = (idx: number, patch: Partial<VariantState>) =>
@@ -514,6 +532,8 @@ export default function ProductForm({
     if (!form.categoryId) { setError("Please select a category"); return; }
     if (!form.basePrice || parseFloat(form.basePrice) <= 0) { setError("Base price must be greater than 0"); return; }
 
+    if (form.numberedDesigns && !form.variants.length) { setError("Add a design before saving."); return; }
+
     if (requiredLeft.length) {
       setAttrErrors(Object.fromEntries(requiredLeft.map((d) => [d.key, "This field is required."])));
       setError(`Please answer the required specifications: ${requiredLeft.map((d) => d.labelEn || d.labelAr).join(", ")}`);
@@ -541,7 +561,7 @@ export default function ProductForm({
       <Card
         title="Images"
         desc={
-          variantColors.length > 0
+          form.numberedDesigns ? "Upload product photos here, then choose a photo for each design under Variants & Stock." : variantColors.length > 0
             ? "The starred image is the primary thumbnail. Drag or use arrows to reorder. Tag an image with a color so shoppers see it when they pick that color."
             : "The starred image is the primary thumbnail. Drag or use arrows to reorder. Add colors under Variants & Stock to tag images per color."
         }
@@ -580,7 +600,7 @@ export default function ProductForm({
                   </div>
                 </div>
               </div>
-              {variantColors.length > 0 && (
+              {!form.numberedDesigns && variantColors.length > 0 && (
                 <select
                   className="admin-input admin-select !py-1 mt-1.5 text-xs"
                   value={img.color && variantColors.includes(img.color) ? img.color : ""}
@@ -827,8 +847,16 @@ export default function ProductForm({
         </div>
       </div>
 
-      <Card title="Variants & Stock" desc="Optional. Add color/size combinations with their own stock and price adjustment.">
-        {variantsWithoutBarcode > 0 && (
+      <Card title="Variants & Stock" desc="Give each option its own stock and price adjustment.">
+        <label className="mb-4 block max-w-xs text-sm font-medium">
+          Variant type
+          <select className="admin-input admin-select mt-1" value={form.numberedDesigns ? "number" : "color"}
+            onChange={(e) => set("numberedDesigns", e.target.value === "number")}>
+            <option value="color">Color / size</option>
+            <option value="number">Design Number</option>
+          </select>
+        </label>
+        {!form.numberedDesigns && variantsWithoutBarcode > 0 && (
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-amber-50 px-3 py-2.5 text-xs text-amber-900">
             <span>
               {variantsWithoutBarcode} option{variantsWithoutBarcode === 1 ? " uses" : "s use"} the product&apos;s barcode. Give {variantsWithoutBarcode === 1 ? "it its" : "them their"} own only if each size / colour should scan separately.
@@ -847,17 +875,32 @@ export default function ProductForm({
           {form.variants.map((v, idx) => (
             <div key={idx} className="rounded-xl border border-slate-200 p-3">
               <div className="grid grid-cols-2 sm:grid-cols-6 gap-2 items-end">
-                <div>
-                  <label className="block text-xs text-slate-500 mb-1">Color</label>
-                  <input className="admin-input !py-1.5 text-sm" value={v.color} onChange={(e) => setVariant(idx, { color: e.target.value })} />
-                </div>
-                <div>
-                  <label className="block text-xs text-slate-500 mb-1">Hex</label>
-                  <div className="flex items-center gap-1">
-                    <input type="color" value={v.colorHex || "#000000"} onChange={(e) => setVariant(idx, { colorHex: e.target.value })} className="w-8 h-8 rounded border border-slate-200 p-0.5 cursor-pointer flex-shrink-0" />
-                    <input className="admin-input !py-1.5 text-sm" value={v.colorHex} onChange={(e) => setVariant(idx, { colorHex: e.target.value })} placeholder="#000" />
+                {form.numberedDesigns ? <>
+                  <label className="text-xs text-slate-500">Design Number
+                    <input type="number" min="1" max="2147483647" step="1" required className="admin-input !py-1.5 mt-1 text-sm"
+                      value={v.designNumber} onChange={(e) => setVariant(idx, { designNumber: e.target.value })} />
+                  </label>
+                  <label className="text-xs text-slate-500">Design image
+                    <select required aria-label={`Image for design ${v.designNumber}`} className="admin-input admin-select !py-1.5 mt-1 text-sm" value={v.designImageUrl}
+                      onChange={(e) => setVariant(idx, { designImageUrl: e.target.value })}>
+                      <option value="">{form.images.length ? "Choose a photo" : "Upload a product photo above"}</option>
+                      {form.images.map((img, i) => <option key={img.url + i} value={img.url}>Photo {i + 1}{img.isPrimary ? " (primary)" : ""}</option>)}
+                    </select>
+                    {v.designImageUrl && <Image unoptimized width={48} height={48} src={v.designImageUrl} alt={`Design ${v.designNumber}`} className="mt-1 h-12 w-12 rounded object-cover" />}
+                  </label>
+                </> : <>
+                  <div>
+                    <label className="block text-xs text-slate-500 mb-1">Color</label>
+                    <input className="admin-input !py-1.5 text-sm" value={v.color} onChange={(e) => setVariant(idx, { color: e.target.value })} />
                   </div>
-                </div>
+                  <div>
+                    <label className="block text-xs text-slate-500 mb-1">Hex</label>
+                    <div className="flex items-center gap-1">
+                      <input type="color" value={v.colorHex || "#000000"} onChange={(e) => setVariant(idx, { colorHex: e.target.value })} className="w-8 h-8 rounded border border-slate-200 p-0.5 cursor-pointer flex-shrink-0" />
+                      <input className="admin-input !py-1.5 text-sm" value={v.colorHex} onChange={(e) => setVariant(idx, { colorHex: e.target.value })} placeholder="#000" />
+                    </div>
+                  </div>
+                </>}
                 <div>
                   <label className="block text-xs text-slate-500 mb-1">Size</label>
                   <input className="admin-input !py-1.5 text-sm" value={v.size} onChange={(e) => setVariant(idx, { size: e.target.value })} />
@@ -881,11 +924,11 @@ export default function ProductForm({
 
               <div className="mt-3 flex flex-wrap items-end gap-3">
                 <div className="flex-1 min-w-[180px]">
-                  <label className="block text-xs text-slate-500 mb-1" title="Only needed if this exact size / colour should scan on its own; otherwise the product's barcode is used.">
-                    Own barcode <span className="text-slate-400">(optional)</span>
+                  <label className="block text-xs text-slate-500 mb-1">
+                    {form.numberedDesigns ? "Design barcode" : "Own barcode (optional)"}
                   </label>
                   <div className="flex items-center gap-1.5">
-                    <input className="admin-input !py-1.5 text-sm" value={v.barcode} onChange={(e) => setVariant(idx, { barcode: e.target.value })} placeholder="Uses the product's barcode if empty" />
+                    <input className="admin-input !py-1.5 text-sm" value={v.barcode} onChange={(e) => setVariant(idx, { barcode: e.target.value })} placeholder={form.numberedDesigns ? "Generated on save if empty" : "Uses the product's barcode if empty"} />
                     <button
                       type="button"
                       onClick={() => generateVariantBarcode(idx)}
@@ -910,7 +953,7 @@ export default function ProductForm({
               </div>
 
               {/* Multi-color breakdown for this option, e.g. yellow sleeves + blue body */}
-              <div className="mt-3 pt-3 border-t border-slate-100">
+              {!form.numberedDesigns && <div className="mt-3 pt-3 border-t border-slate-100">
                 <p className="text-xs text-slate-500 mb-2">
                   This option&apos;s own color is one flat color (e.g. a solid-colored bag). If this item mixes colors by
                   area instead (e.g. yellow sleeves, blue body), break it down here. It&apos;ll show as this option&apos;s
@@ -947,11 +990,11 @@ export default function ProductForm({
                 <button type="button" onClick={() => addColorPart(idx)} className="admin-btn admin-btn-secondary inline-flex items-center gap-1.5 text-xs mt-2 !py-1.5">
                   <LuPlus size={13} /> Add color area
                 </button>
-              </div>
+              </div>}
             </div>
           ))}
           <button type="button" onClick={addVariant} className="admin-btn admin-btn-secondary inline-flex items-center gap-1.5 text-sm">
-            <LuPlus size={15} /> Add Variant
+            <LuPlus size={15} /> {form.numberedDesigns ? "Add design" : "Add Variant"}
           </button>
         </div>
       </Card>

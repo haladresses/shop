@@ -41,7 +41,7 @@ export default function ProductCard({ item, priority = false }: { item: Product;
     if (soldOut) return;
     if (needsChoice) return setPicking(true);
     const only = options[0];
-    flyToCart(e.currentTarget, primary);
+    flyToCart(e.currentTarget, only?.designImageUrl || primary);
     dispatch(
       addItemToCart({
         ...item,
@@ -49,6 +49,8 @@ export default function ProductCard({ item, priority = false }: { item: Product;
         ...(only
           ? {
               variantId: only.variantId,
+              designNumber: only.designNumber ?? undefined,
+              ...(only.designImageUrl && { imgs: { previews: [only.designImageUrl], thumbnails: [only.designImageUrl] } }),
               color: only.color || undefined,
               colorHex: only.colorHex || undefined,
               size: only.size || undefined,
@@ -127,7 +129,7 @@ export default function ProductCard({ item, priority = false }: { item: Product;
                 className="fx-press w-full h-11 rounded-xl bg-white/95 backdrop-blur text-dark text-sm font-semibold shadow-lg flex items-center justify-center gap-2 hover:bg-dark hover:text-white transition-colors"
               >
                 <BagIcon filled={inCart > 0} />
-                {needsChoice ? t("Quick add · choose size", "إضافة سريعة · اختاري المقاس") : t("Add to cart", "أضيفي للسلة")}
+                {needsChoice && options[0]?.designNumber != null ? t("Choose design", "اختاري التصميم") : needsChoice ? t("Quick add · choose size", "إضافة سريعة · اختاري المقاس") : t("Add to cart", "أضيفي للسلة")}
                 {inCart > 0 && <span className="text-xs opacity-70">({inCart})</span>}
               </button>
             </div>

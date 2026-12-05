@@ -649,9 +649,9 @@ const Checkout = () => {
                           <p className="text-dark">
                             {item.title}{" "}
                             <span className="text-dark-4">x{item.quantity}</span>
-                            {formatVariantLabel(item) && (
+                            {formatVariantLabel(item, isArabic) && (
                               <span className="block text-custom-xs text-dark-4 mt-0.5">
-                                {formatVariantLabel(item)}
+                                {formatVariantLabel(item, isArabic)}
                               </span>
                             )}
                           </p>

@@ -66,9 +66,10 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
           total: Number(it.total),
           nameEn: String(snap.nameEn ?? ""),
           nameAr: String(snap.nameAr ?? ""),
+          designNumber: snap.designNumber ?? null,
           color: (snap.color as string) ?? null,
           size: (snap.size as string) ?? null,
-          image: productImageUrl(it.product.images),
+          image: (snap.designImageUrl as string) || productImageUrl(it.product.images),
           slug: it.product.slug,
         };
       }),

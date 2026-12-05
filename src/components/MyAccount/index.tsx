@@ -1,4 +1,5 @@
 "use client";
+import { designOrColor } from "@/lib/utils";
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
@@ -47,7 +48,7 @@ type OrderDetail = {
   source: string;
   createdAt: string;
   updatedAt: string;
-  items: { id: string; quantity: number; unitPrice: number; total: number; nameEn: string; nameAr: string; color: string | null; size: string | null; image: string | null; slug: string }[];
+  items: { id: string; quantity: number; unitPrice: number; total: number; nameEn: string; nameAr: string; designNumber?: number | null; color: string | null; size: string | null; image: string | null; slug: string }[];
   payments: { method: string; amount: number; status: string }[];
   canCancel: boolean;
 };
@@ -426,8 +427,8 @@ function OrderView({ id, t, isArabic, waPhone, onBack, onChanged }: { id: string
               <div className="min-w-0 flex-1">
                 <p className="text-sm font-medium text-dark line-clamp-2">{isArabic ? it.nameAr || it.nameEn : it.nameEn}</p>
                 <p className="text-xs text-dark-4 mt-0.5">
-                  {[it.color, it.size].filter(Boolean).join(" · ")}
-                  {(it.color || it.size) && " · "}× {it.quantity}
+                  {[designOrColor(it, isArabic), it.size].filter(Boolean).join(" · ")}
+                  {(it.designNumber || it.color || it.size) && " · "}× {it.quantity}
                 </p>
               </div>
               <p className="text-sm font-semibold text-dark tabular-nums">{it.total.toFixed(3)}</p>

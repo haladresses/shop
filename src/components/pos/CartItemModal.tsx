@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import { LuChevronLeft, LuChevronRight, LuLoaderCircle, LuMinus, LuPlus, LuRefreshCw, LuShoppingBag, LuTag, LuTrash2 } from "react-icons/lu";
 import { PosModal, omr } from "@/components/pos/PosUi";
 import BarcodePreview from "@/components/admin/BarcodePreview";
-import { formatVariantLabel } from "@/lib/utils";
+import { formatVariantLabel, designOrColor } from "@/lib/utils";
 import { rateLabel, type RateInfo } from "@/lib/taxCalc";
 
 // Big "review this item" view for a line in the POS sale: photos, every
@@ -15,6 +15,7 @@ export type PosCartLine = {
   variantId: string | null;
   nameEn: string;
   nameAr: string;
+  designNumber?: number | null;
   color: string | null;
   colorParts: { part: string; color: string }[] | null;
   size: string | null;
@@ -43,7 +44,9 @@ type ProductDetail = {
   images: { url: string; color?: string | null; isPrimary?: boolean }[];
   variants: {
     id: string;
+    designNumber?: number | null;
     color: string | null;
+    designImageUrl?: string | null;
     colorHex: string | null;
     colorParts: { part: string; color: string; colorHex?: string | null }[] | null;
     size: string | null;
@@ -58,7 +61,7 @@ type ProductDetail = {
 const r3 = (n: number) => Math.round(n * 1000) / 1000;
 const keyOf = (l: { variantId: string | null; productId: string }) => l.variantId || l.productId;
 /** Short "Colour / Size" name for an option chip (the full colour breakdown is shown separately). */
-const shortLabel = (o: { color: string | null; size: string | null }) => [o.color, o.size].filter(Boolean).join(" / ") || "Standard";
+const shortLabel = (o: { designNumber?: number | null; color: string | null; size: string | null }) => [designOrColor(o), o.size].filter(Boolean).join(" / ") || "Standard";
 
 export default function CartItemModal({
   line,
@@ -110,10 +113,11 @@ export default function CartItemModal({
   // This colour's photos first, then the rest.
   const images = useMemo(() => {
     const all = product?.images?.length ? product.images : line.imageUrl ? [{ url: line.imageUrl }] : [];
+    if (line.designNumber != null && line.imageUrl) return [line.imageUrl];
     const mine = all.filter((i) => "color" in i && i.color && line.color && i.color === line.color);
     const rest = all.filter((i) => !mine.includes(i));
     return [...mine, ...rest].map((i) => i.url);
-  }, [product, line.imageUrl, line.color]);
+  }, [product, line.imageUrl, line.color, line.designNumber]);
   useEffect(() => setImageIdx(0), [images.length]);
 
   // Every sellable size / colour of this product, as POS lines.
@@ -127,6 +131,7 @@ export default function CartItemModal({
         variantId: v.id,
         nameEn: product.nameEn,
         nameAr: product.nameAr,
+        designNumber: v.designNumber,
         color: v.color,
         colorParts: v.colorParts,
         size: v.size,
@@ -134,7 +139,7 @@ export default function CartItemModal({
         barcode: v.barcode || product.barcode || null,
         unitPrice: r3(base + Number(v.priceAdjustment)),
         stock: v.inventory?.quantity ?? 0,
-        imageUrl: line.imageUrl,
+        imageUrl: v.designImageUrl || line.imageUrl,
         tax: line.tax,
         categoryIds: line.categoryIds,
         onSale: line.onSale,

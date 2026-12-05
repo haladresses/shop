@@ -1,5 +1,7 @@
 "use client";
 import React, { useEffect, useMemo, useRef, useState } from "react";
+import { designOrColor } from "@/lib/utils";
+import DesignNumberPicker from "@/components/Common/DesignNumberPicker";
 import Image from "next/image";
 import { useDispatch } from "react-redux";
 import Breadcrumb from "../Common/Breadcrumb";
@@ -80,7 +82,11 @@ const ShopDetails = () => {
     fetchProductBySlug(slug, controller.signal)
       .then((data) => {
         if (ignore) return;
-        if (data) setApi(data);
+        if (data) {
+          setApi(data);
+          const designs = data.variants?.filter((v) => v.isActive !== false && v.designNumber != null) ?? [];
+          setActiveVariant(designs.find((v) => (v.inventory?.quantity ?? 0) > 0) ?? designs[0] ?? null);
+        }
         else setNotFound(true);
       })
       .catch((e) => {
@@ -159,6 +165,7 @@ const ShopDetails = () => {
   // When a color is selected, prefer images tagged with that color; fall back
   // to the full gallery when that color has no dedicated photos.
   const images = useMemo(() => {
+    if (activeVariant?.designImageUrl) return [activeVariant.designImageUrl];
     const activeColor = activeVariant?.color;
     const matched = activeColor
       ? sortedImages.filter((img) => img.color && img.color === activeColor)
@@ -172,11 +179,12 @@ const ShopDetails = () => {
   // Jump back to the first (color-matched) photo whenever the color selection changes.
   useEffect(() => {
     setActiveImg(0);
-  }, [activeVariant?.color]);
+  }, [activeVariant?.color, activeVariant?.designNumber]);
 
 
   // Variants: distinct colors + sizes.
-  const variants = (api?.variants ?? []).filter((v) => v.isActive !== false);
+  const variants = useMemo(() => (api?.variants ?? []).filter((v) => v.isActive !== false), [api]);
+  const numbered = variants.some((v) => v.designNumber != null);
   // Identifies a variant's color option, whether it's a flat color or a
   // multi-area breakdown (e.g. yellow sleeves + blue body) with no flat color set.
   const colorKey = (v: ApiProductVariant) => {
@@ -201,6 +209,7 @@ const ShopDetails = () => {
   // The exact sellable variant for the chosen colour + size — the colour
   // swatch alone may belong to a different size, so never use it directly.
   const selectedVariant = useMemo(() => {
+    if (numbered) return activeVariant;
     if (variants.length === 0) return null;
     const needsColor = colorVariants.length > 1;
     const needsSize = sizes.length > 0;
@@ -210,7 +219,7 @@ const ShopDetails = () => {
         (v) => (!activeVariant || colorKey(v) === colorKey(activeVariant)) && (!needsSize || v.size === activeSize),
       ) ?? null
     );
-  }, [variants, colorVariants.length, sizes.length, activeVariant, activeSize]);
+  }, [variants, numbered, colorVariants.length, sizes.length, activeVariant, activeSize]);
 
   // Stock of one size within the chosen colour (for disabling sold-out sizes).
   const sizeStock = (size: string) =>
@@ -230,13 +239,14 @@ const ShopDetails = () => {
   // Stock for the current selection (or overall when no variants).
   const selectedStock = useMemo(() => {
     if (variants.length === 0) return null;
+    if (numbered) return activeVariant?.inventory?.quantity ?? 0;
     const matching = variants.filter(
       (v) =>
         (!activeVariant || colorKey(v) === colorKey(activeVariant)) &&
         (!activeSize || v.size === activeSize)
     );
     return matching.reduce((sum, v) => sum + (v.inventory?.quantity ?? 0), 0);
-  }, [variants, activeVariant, activeSize]);
+  }, [variants, numbered, activeVariant, activeSize]);
 
   // Dynamic specifications: category definitions + stored values.
   const attrDefs: CategoryAttribute[] = useMemo(
@@ -292,6 +302,8 @@ const ShopDetails = () => {
         price: base,
         discountedPrice: sale,
         variantId: v?.id,
+        designNumber: v?.designNumber ?? undefined,
+        ...(v?.designImageUrl && { imgs: { previews: images, thumbnails: images } }),
         color: v?.color || undefined,
         colorHex: v?.colorHex || undefined,
         colorParts: v?.colorParts || undefined,
@@ -302,7 +314,7 @@ const ShopDetails = () => {
   };
 
   const handleZoom = () => {
-    if (product) dispatch(updateproductDetails({ ...product }));
+    if (product) dispatch(updateproductDetails({ ...product, imgs: { previews: images, thumbnails: images } }));
     openPreviewModal();
   };
 
@@ -510,6 +522,14 @@ const ShopDetails = () => {
               )}
 
               <div id="pdp-options">
+              {numbered && <DesignNumberPicker
+                options={variants.map((v) => ({ designNumber: v.designNumber, stock: v.inventory?.quantity ?? 0 }))}
+                selected={activeVariant?.designNumber}
+                onSelect={(number) => {
+                  setActiveVariant(variants.find((v) => v.designNumber === number) ?? null);
+                  setQuantity(1);
+                }}
+              />}
               {/* Colors */}
               {colorVariants.length > 0 && (
                 <div className="mb-5">
@@ -559,7 +579,7 @@ const ShopDetails = () => {
               )}
 
               {/* Sizes */}
-              {sizes.length > 0 && (
+              {!numbered && sizes.length > 0 && (
                 <div className="mb-5">
                   <h4 className="font-medium text-dark mb-2.5">{isArabic ? "المقاس" : "Size"}</h4>
                   <div className="flex flex-wrap items-center gap-2.5">
@@ -610,7 +630,7 @@ const ShopDetails = () => {
                 <div className="flex items-center rounded-md border border-gray-3">
                   <button onClick={() => step(-1)} aria-label="decrease" className="w-11 h-11 flex items-center justify-center text-dark hover:text-blue text-xl">-</button>
                   <span className="w-12 text-center font-medium text-dark">{quantity}</span>
-                  <button onClick={() => step(1)} aria-label="increase" className="w-11 h-11 flex items-center justify-center text-dark hover:text-blue text-xl">+</button>
+                  <button onClick={() => step(1)} aria-label="increase" disabled={numbered && quantity >= (selectedStock ?? 0)} className="w-11 h-11 flex items-center justify-center text-dark hover:text-blue text-xl">+</button>
                 </div>
 
                 <button
@@ -652,7 +672,7 @@ const ShopDetails = () => {
           <div className="min-w-0">
             <p className="font-bold text-dark leading-tight">{sale.toFixed(3)} <span className="text-xs font-medium">{currency}</span></p>
             <p className="text-[11px] text-dark-4 truncate">
-              {selectedVariant ? [selectedVariant.color, selectedVariant.size].filter(Boolean).join(" · ") : hasDiscount ? <span className="line-through">{base.toFixed(3)}</span> : sizes.length ? (isArabic ? "اختاري المقاس" : "Choose a size") : ""}
+              {selectedVariant ? [designOrColor(selectedVariant, isArabic), selectedVariant.size].filter(Boolean).join(" · ") : hasDiscount ? <span className="line-through">{base.toFixed(3)}</span> : sizes.length ? (isArabic ? "اختاري المقاس" : "Choose a size") : ""}
             </p>
           </div>
           <WishlistButton item={product} size={20} className="shrink-0 w-12 h-12 rounded-full border border-gray-3 flex items-center justify-center text-dark" />

@@ -108,7 +108,8 @@ function variantText(snap: AnyRecord, item: AnyRecord): string {
   const size = (snap.size ?? item.size ?? v.size) as string | null | undefined;
   const parts = (snap.colorParts ?? v.colorParts) as { part: string; color: string }[] | null | undefined;
   const colorText = color || (Array.isArray(parts) && parts.length ? parts.map((p) => `${p.part}: ${p.color}`).join(", ") : "");
-  return [colorText, size].filter(Boolean).join(" / ");
+  const designNumber = snap.designNumber ?? item.designNumber ?? (item.productSnapshot ? null : v.designNumber);
+  return [typeof designNumber === "number" ? `Design ${designNumber}` : colorText, size].filter(Boolean).join(" / ");
 }
 
 /** Builds bill data from any order-shaped JSON object. */

@@ -1,4 +1,5 @@
 "use client";
+import { designOrColor } from "@/lib/utils";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { LuArrowRightLeft, LuLoaderCircle, LuMinus, LuPlus, LuPrinter, LuRotateCcw, LuSearch } from "react-icons/lu";
 import ExchangePanel, { type ExchangeResult } from "@/components/pos/ExchangePanel";
@@ -17,6 +18,7 @@ type SaleItem = {
   id: string;
   nameEn: string;
   nameAr?: string;
+  designNumber?: number | null;
   color: string | null;
   size: string | null;
   quantity: number;
@@ -294,7 +296,7 @@ export default function ReturnModal({
                   <div className="min-w-0 flex-1">
                     <p className="font-medium text-slate-800 truncate">{it.nameEn}</p>
                     <p className="text-xs text-slate-500">
-                      {[it.color, it.size].filter(Boolean).join(" / ") || "Standard"} · bought {it.quantity}
+                      {[designOrColor(it), it.size].filter(Boolean).join(" / ") || "Standard"} · bought {it.quantity}
                       {it.returnedQuantity > 0 && ` · ${it.returnedQuantity} returned`} · refund {unitRefund(it).toFixed(3)} each
                     </p>
                     {left === 0 && <p className="text-xs text-slate-400">Fully returned</p>}

@@ -1,11 +1,12 @@
 "use client";
+import { designOrColor } from "@/lib/utils";
 import { useEffect, useState, useCallback } from "react";
 import { LuTriangleAlert } from "react-icons/lu";
 
 export default function SellerInventoryPage() {
   const [items, setItems] = useState<Array<{
     id: string; quantity: number; reservedQuantity: number; lowStockAlert: number; updatedAt: string;
-    variant: { color?: string; size?: string; sku?: string; product: { nameEn: string } };
+    variant: { designNumber?: number | null; color?: string; size?: string; sku?: string; product: { nameEn: string } };
   }>>([]);
   const [loading, setLoading] = useState(true);
   const [lowStockOnly, setLowStockOnly] = useState(false);
@@ -72,7 +73,7 @@ export default function SellerInventoryPage() {
                     <tr key={item.id} className="border-t border-slate-100 hover:bg-slate-50">
                       <td className="px-4 py-3 font-medium text-slate-800">{item.variant.product.nameEn}</td>
                       <td className="px-4 py-3 text-slate-500">
-                        {[item.variant.color, item.variant.size].filter(Boolean).join(" / ") || "Default"}
+                        {[designOrColor(item.variant), item.variant.size].filter(Boolean).join(" / ") || "Default"}
                       </td>
                       <td className="px-4 py-3 text-center font-medium">{item.quantity}</td>
                       <td className="px-4 py-3 text-center text-slate-400">{item.reservedQuantity}</td>

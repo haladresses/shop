@@ -403,6 +403,8 @@ model ProductImage {
 model ProductVariant {
   id              String  @id @default(cuid())
   productId       String
+  designNumber    Int?
+  designImageUrl  String?
   color           String?
   colorHex        String?
   // Per-region color breakdown for a single item that is itself multi-color
@@ -424,6 +426,7 @@ model ProductVariant {
   purchaseItems PurchaseOrderItem[]
 
   @@index([productId])
+  @@unique([productId, designNumber])
   @@index([color])
   @@index([size])
   @@map("product_variants")

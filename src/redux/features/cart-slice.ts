@@ -17,6 +17,7 @@ type CartItem = {
   productId: string;
   slug?: string;
   variantId?: string;
+  designNumber?: number;
   color?: string;
   colorHex?: string;
   // Per-region breakdown when this option is itself multi-color (e.g. yellow

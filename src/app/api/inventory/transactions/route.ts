@@ -1,3 +1,4 @@
+import { designOrColor } from "@/lib/utils";
 import { NextRequest } from "next/server";
 import { Prisma } from "@prisma/client";
 import prisma from "@/lib/db";
@@ -55,7 +56,7 @@ export async function GET(req: NextRequest) {
           inventory: {
             select: {
               id: true,
-              variant: { select: { color: true, size: true, sku: true, product: { select: { id: true, nameEn: true } } } },
+              variant: { select: { designNumber: true, color: true, size: true, sku: true, product: { select: { id: true, nameEn: true } } } },
             },
           },
         },
@@ -83,7 +84,7 @@ export async function GET(req: NextRequest) {
         inventoryId: r.inventory.id,
         productId: r.inventory.variant.product.id,
         productName: r.inventory.variant.product.nameEn,
-        variant: [r.inventory.variant.color, r.inventory.variant.size].filter(Boolean).join(" / "),
+        variant: [designOrColor(r.inventory.variant), r.inventory.variant.size].filter(Boolean).join(" / "),
         sku: r.inventory.variant.sku,
       })),
       meta: { page, pageSize, total, totalPages: Math.ceil(total / pageSize) },

@@ -1,4 +1,6 @@
 export type ProductOption = {
+  designNumber?: number | null;
+  designImageUrl?: string | null;
   variantId: string;
   color: string | null;
   colorHex: string | null;

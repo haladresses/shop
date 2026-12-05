@@ -14,6 +14,7 @@ type CartLine = {
   discountedPrice: number;
   price: number;
   quantity: number;
+  designNumber?: number;
   color?: string;
   colorParts?: { part: string; color: string }[];
   size?: string;
@@ -25,7 +26,7 @@ const SingleItem = ({ item }: { item: CartLine; removeItemFromCart?: unknown }) 
   const dispatch = useDispatch<AppDispatch>();
   const { isArabic } = useLanguage();
   const currency = isArabic ? "ر.ع." : "OMR";
-  const variantLabel = formatVariantLabel(item);
+  const variantLabel = formatVariantLabel(item, isArabic);
   const unit = Number(item.discountedPrice);
   const onSale = Number(item.price) > unit;
   const href = item.slug ? `/shop-details?slug=${item.slug}` : "#";

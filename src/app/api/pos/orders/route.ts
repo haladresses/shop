@@ -105,6 +105,7 @@ export async function GET(req: NextRequest) {
               variantId: it.variantId,
               nameEn: String(snap.nameEn ?? ""),
               nameAr: String(snap.nameAr ?? ""),
+              designNumber: snap.designNumber ?? null,
               color: (snap.color as string) ?? null,
               size: (snap.size as string) ?? null,
               quantity: it.quantity,

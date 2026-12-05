@@ -1,3 +1,4 @@
+import { designOrColor } from "@/lib/utils";
 import { NextRequest } from "next/server";
 import type { Prisma } from "@prisma/client";
 import prisma from "@/lib/db";
@@ -45,7 +46,7 @@ const PRODUCT_SELECT = {
   images: { where: { isPrimary: true }, take: 1, select: { url: true } },
 } satisfies Prisma.ProductSelect;
 
-const label = (v: { color: string | null; size: string | null }) => [v.color, v.size].filter(Boolean).join(" / ") || null;
+const label = (v: { designNumber?: number | null; color: string | null; size: string | null }) => [designOrColor(v), v.size].filter(Boolean).join(" / ") || null;
 
 /**
  * Items to put on a purchase order.

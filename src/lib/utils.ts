@@ -21,20 +21,25 @@ export function formatOMR(amount: number | string): string {
   return Number(amount).toFixed(3);
 }
 
+export function designOrColor(option: { designNumber?: number | null; color?: string | null }, isArabic = false) {
+  return option.designNumber != null ? `${isArabic ? "تصميم" : "Design"} ${option.designNumber}` : option.color || "";
+}
+
 /**
  * Renders a cart/order line's variant as "Sleeves: Yellow, Body: Blue / M".
  * Prefers the per-area color breakdown (a single item that mixes colors by
  * region) over the flat color name when both are present.
  */
 export function formatVariantLabel(opts: {
+  designNumber?: number | null;
   color?: string | null;
   colorParts?: { part: string; color: string }[] | null;
   size?: string | null;
-}): string {
+}, isArabic = false): string {
   const colorLabel =
     opts.colorParts && opts.colorParts.length > 0
       ? opts.colorParts.map((p) => `${p.part}: ${p.color}`).join(", ")
-      : opts.color || "";
+      : designOrColor(opts, isArabic);
   return [colorLabel, opts.size].filter(Boolean).join(" / ");
 }
 
